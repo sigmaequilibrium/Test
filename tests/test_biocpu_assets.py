@@ -151,6 +151,11 @@ class FilesFitTogetherTests(unittest.TestCase):
         self.assertEqual(len(durations), 7)
         self.assertIn("%d to %d s" % (min(durations), max(durations)), self.data)
 
+    def test_the_repository_readme_leads_here(self):
+        readme = (ROOT.parent / "README.md").read_text(encoding="utf-8")
+        self.assertIn("(biocpu/README.md)", readme)
+        self.assertIn("node biocpu/tools/serve.cjs", readme)
+
     def test_readme_and_data_share_the_headline_numbers(self):
         for phrase in (
             "20 to 100 times", "14 to 100", "2 to 10", "about 50 W", "about 65 W", "8 to 59", "about 400 cells",

@@ -2,6 +2,17 @@
 
 This project provides a **fully customizable pathfinding simulation** on a fixed **20x20 grid**, trained using a reinforcement learning algorithm (**Q-learning**).
 
+## Two projects in this repository
+
+- Pathfinding simulator: `run_sim.py` and `simulator/`, described on this page.
+- Photonic Wetware Core: a 3D concept model in `biocpu/` that you explore in the browser. It has its own page: [biocpu/README.md](biocpu/README.md).
+
+To see the 3D model, start its preview server and open the address it prints. This needs Node.js and a network connection:
+
+```bash
+node biocpu/tools/serve.cjs
+```
+
 ## What it does
 
 - Simulates an agent navigating from a start cell (`S`) to a goal cell (`G`) on a 20x20 map.
@@ -65,3 +76,7 @@ python -m unittest
 ```
 
 The tests for `biocpu/` also need Node.js.
+
+## Files from an earlier demo
+
+`simulator/car.py` and `simulator/track.py` belong to an earlier text-based driving demo. Nothing uses them now.
