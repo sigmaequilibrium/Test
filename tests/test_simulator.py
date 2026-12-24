@@ -1,8 +1,26 @@
+import contextlib
+import io
+import re
+import shlex
+import sys
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from simulator.grid import GridWorld
 from simulator.qlearning import QLearningPathfinder
-from simulator.simulator import run_simulation
+from simulator.simulator import main, run_simulation
+
+
+def run_cli(*args):
+    """Run run_sim.py's main() with these arguments and return (exit code, stdout, stderr)."""
+    out, err, code = io.StringIO(), io.StringIO(), 0
+    with mock.patch.object(sys, "argv", ["run_sim.py", *args]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            main()
+        except SystemExit as exc:
+            code = exc.code
+    return code, out.getvalue(), err.getvalue()
 
 
 class GridWorldTests(unittest.TestCase):
@@ -22,19 +40,50 @@ class QLearningTests(unittest.TestCase):
     def test_finds_path_in_open_grid(self):
         env = GridWorld(walls=set())
         agent = QLearningPathfinder(env, epsilon_decay=0.99, seed=1)
-        stats = agent.train(episodes=1200, max_steps_per_episode=200)
+        stats = agent.train(episodes=2500, max_steps_per_episode=200)
         path, solved = agent.greedy_path(max_steps=200)
 
         self.assertGreater(stats.solved_episodes, 0)
         self.assertTrue(solved)
         self.assertEqual(path[0], env.start)
         self.assertEqual(path[-1], env.goal)
+        self.assertEqual(len(path) - 1, 38)  # the shortest route across an open map
+
+    def test_an_agent_that_learned_nothing_is_not_solved(self):
+        # from (5, 10) the goal is straight up, so even the untrained table's tie-break (action 0, up) would arrive
+        for start, goal in (((0, 0), (19, 19)), ((5, 10), (5, 0))):
+            for alpha, episodes in ((0.1, 0), (0.0, 50)):
+                with self.subTest(start=start, alpha=alpha, episodes=episodes):
+                    agent = QLearningPathfinder(GridWorld(start=start, goal=goal), alpha=alpha, seed=3)
+                    agent.train(episodes=episodes)
+                    _, solved = agent.greedy_path()
+                    self.assertFalse(solved)
+
+    def test_solved_means_the_top_action_alone_arrives(self):
+        def arrives(agent):
+            state = agent.env.start
+            for _ in range(400):
+                values = agent.q_table[state[1]][state[0]]
+                state, _, done = agent.env.transition(state, values.index(max(values)))
+                if done:
+                    return True
+            return False
+
+        # on these maps the policy does not arrive after 500 episodes, and does after 2500
+        for seed in (0, 12, 23):
+            for episodes, expected in ((500, False), (2500, True)):
+                with self.subTest(seed=seed, episodes=episodes):
+                    agent = QLearningPathfinder(GridWorld.random(wall_density=0.2, seed=seed), seed=seed)
+                    agent.train(episodes=episodes)
+                    self.assertEqual(arrives(agent), expected)
+                    _, solved = agent.greedy_path()
+                    self.assertEqual(solved, expected)
 
 
 class IntegrationTests(unittest.TestCase):
     def test_run_simulation(self):
         result = run_simulation(
-            episodes=1000,
+            episodes=2500,
             max_steps=200,
             wall_density=0.0,
             seed=42,
@@ -43,6 +92,13 @@ class IntegrationTests(unittest.TestCase):
         self.assertGreater(result.path_length, 0)
         self.assertIn("S", result.rendered_grid)
         self.assertIn("G", result.rendered_grid)
+
+    def test_readme_quick_start_solves_its_grid(self):
+        readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+        command = re.search(r"^python run_sim\.py (.+)$", readme, re.M).group(1)
+        code, out, _ = run_cli(*shlex.split(command))
+        self.assertEqual(code, 0)
+        self.assertIn("Solved: True", out)
 
 
 if __name__ == "__main__":
