@@ -31,7 +31,7 @@ python run_sim.py --episodes 3000 --wall-density 0.18 --seed 7
 
 The map shows the start (`S`), the goal (`G`), the walls (`#`) and the learned path (`*`). Below it are three lines:
 
-- `Solved`: `True` when the learned policy itself reaches the goal. In every cell it takes the action with the highest learned value. `False` means that it got stuck: at a wall, in a circle, in a cell it learned nothing about, or out of steps. More episodes often help. Some random maps have no route at all.
+- `Solved`: `True` when the learned policy itself reaches the goal. In every cell it takes the action with the highest learned value. `False` means that it got stuck: at a wall or the edge of the map, in a circle, at a move it learned nothing about, or out of steps. More episodes often help. Some random maps have no route at all.
 - `Path length`: the number of steps from `S` to `G`. On an unsolved run it counts the steps until the policy got stuck. No path is drawn then. `A` marks the last cell, unless that is still the start.
 - `Training`: `solved_episodes` counts the training episodes that reached the goal, and `best_steps` is the shortest of them. Training also makes random moves (`--epsilon`), so it can reach the goal while `Solved` is still `False`.
 

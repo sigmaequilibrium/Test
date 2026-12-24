@@ -105,9 +105,24 @@ class IntegrationTests(unittest.TestCase):
             seed=42,
         )
         self.assertTrue(result.solved)
-        self.assertGreater(result.path_length, 0)
+        self.assertEqual(result.path_length, 38)
+        self.assertEqual(result.rendered_grid.count("*"), 37)  # the cells between the start and the goal
         self.assertIn("S", result.rendered_grid)
         self.assertIn("G", result.rendered_grid)
+
+    def test_an_unsolved_run_ends_where_the_policy_gets_stuck(self):
+        for reason, options, steps, (x, y) in (
+            ("in a circle", {"episodes": 50, "seed": 4}, 19, (1, 12)),
+            ("at the edge of the map", {"episodes": 500, "seed": 8}, 7, (3, 0)),
+            ("at a move it learned nothing about", {"episodes": 20, "seed": 15}, 17, (8, 3)),
+            ("out of steps", {"episodes": 300, "seed": 2, "wall_density": 0.0, "max_steps": 15}, 15, (7, 0)),
+        ):
+            with self.subTest(reason):
+                result = run_simulation(**options)
+                self.assertFalse(result.solved)
+                self.assertEqual(result.path_length, steps)
+                self.assertNotIn("*", result.rendered_grid)
+                self.assertEqual(result.rendered_grid.split("\n")[y][x], "A")
 
     def test_readme_quick_start_solves_its_grid(self):
         readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
@@ -128,7 +143,7 @@ class CommandLineTests(unittest.TestCase):
             (["--episodes", "-5"], "episodes"),
             (["--max-steps", "0"], "max steps"),
             (["--grid-file", "no-such-map.txt"], "no-such-map.txt"),
-            (["--grid-file", ""], "error"),
+            (["--grid-file", ""], "name is empty"),
         ):
             with self.subTest(args=args):
                 code, out, err = run_cli(*args)
@@ -136,15 +151,21 @@ class CommandLineTests(unittest.TestCase):
                 self.assertEqual(out, "")
                 self.assertIn(reason, err.splitlines()[-1])
 
+    def test_the_lowest_allowed_values_run(self):
+        code, out, _ = run_cli("--episodes", "0", "--max-steps", "1", "--wall-density", "0")
+        self.assertEqual(code, 0)
+        self.assertIn("Solved: False\nPath length: 0\n", out)
+
     def test_map_file_encodings(self):
+        rows = ["...#" + "." * 16] + ["." * 20] * 19
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "map.txt"
-            path.write_text("\n".join(["." * 20] * 20), encoding="utf-8-sig")  # with a byte order mark
+            path.write_text("\n".join(rows), encoding="utf-8-sig")  # with a byte order mark
             code, out, _ = run_cli("--grid-file", str(path), "--episodes", "0")
             self.assertEqual(code, 0)
-            self.assertIn("Solved:", out)
+            self.assertEqual(out.splitlines()[0], "S" + rows[0][1:])
 
-            path.write_text("\n".join(["." * 20] * 20), encoding="utf-16")
+            path.write_text("\n".join(rows), encoding="utf-16")
             code, _, err = run_cli("--grid-file", str(path), "--episodes", "0")
             self.assertEqual(code, 2)
             self.assertIn("UTF-8", err.splitlines()[-1])

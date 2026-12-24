@@ -92,7 +92,8 @@ class QLearningPathfinder:
         """Follow the learned policy from the start: in every cell, take the action with the highest value.
 
         Returns the path and whether it reaches the goal. The walk ends unsolved where the policy bumps
-        into a wall, comes back to a cell, or picks an action that training taught it nothing about.
+        into a wall or the edge of the map, comes back to a cell, picks an action that training taught
+        it nothing about, or runs out of steps.
         """
         state = self.env.start
         path = [state]

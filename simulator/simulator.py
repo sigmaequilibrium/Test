@@ -19,6 +19,8 @@ class PathfindingResult:
 
 
 def load_grid_file(path: str) -> List[str]:
+    if not path:
+        raise ValueError("Grid file name is empty")
     try:
         text = Path(path).read_text(encoding="utf-8-sig")  # -sig skips the byte order mark some editors add
     except UnicodeDecodeError:
