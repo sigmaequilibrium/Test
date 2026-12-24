@@ -3,6 +3,7 @@ import io
 import re
 import shlex
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -27,6 +28,15 @@ class GridWorldTests(unittest.TestCase):
     def test_requires_20x20(self):
         with self.assertRaises(ValueError):
             GridWorld(width=10, height=20)
+
+    def test_start_and_goal_must_differ(self):
+        with self.assertRaises(ValueError):
+            GridWorld(start=(5, 5), goal=(5, 5))
+
+    def test_random_map_needs_a_density_in_range(self):
+        for density in (-0.1, 0.6, float("nan")):
+            with self.subTest(density=density), self.assertRaises(ValueError):
+                GridWorld.random(wall_density=density)
 
     def test_transition_hits_wall(self):
         env = GridWorld(walls={(1, 0)})
@@ -79,6 +89,12 @@ class QLearningTests(unittest.TestCase):
                     _, solved = agent.greedy_path()
                     self.assertEqual(solved, expected)
 
+    def test_rates_must_be_between_0_and_1(self):
+        for name in ("alpha", "gamma", "epsilon", "epsilon_decay", "min_epsilon"):
+            for value in (-0.1, 1.5, float("nan")):
+                with self.subTest(name=name, value=value), self.assertRaisesRegex(ValueError, "^" + name):
+                    QLearningPathfinder(GridWorld(), **{name: value})
+
 
 class IntegrationTests(unittest.TestCase):
     def test_run_simulation(self):
@@ -99,6 +115,39 @@ class IntegrationTests(unittest.TestCase):
         code, out, _ = run_cli(*shlex.split(command))
         self.assertEqual(code, 0)
         self.assertIn("Solved: True", out)
+
+
+class CommandLineTests(unittest.TestCase):
+    def test_bad_options_give_a_usage_error_that_says_why(self):
+        for args, reason in (
+            (["--start", "20", "0"], "within the 20x20 grid"),
+            (["--start", "5", "5", "--goal", "5", "5"], "different cells"),
+            (["--wall-density", "0.6"], "wall_density"),
+            (["--alpha", "1.5"], "alpha"),
+            (["--gamma", "1.1"], "gamma"),
+            (["--episodes", "-5"], "episodes"),
+            (["--max-steps", "0"], "max steps"),
+            (["--grid-file", "no-such-map.txt"], "no-such-map.txt"),
+            (["--grid-file", ""], "error"),
+        ):
+            with self.subTest(args=args):
+                code, out, err = run_cli(*args)
+                self.assertEqual(code, 2)
+                self.assertEqual(out, "")
+                self.assertIn(reason, err.splitlines()[-1])
+
+    def test_map_file_encodings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "map.txt"
+            path.write_text("\n".join(["." * 20] * 20), encoding="utf-8-sig")  # with a byte order mark
+            code, out, _ = run_cli("--grid-file", str(path), "--episodes", "0")
+            self.assertEqual(code, 0)
+            self.assertIn("Solved:", out)
+
+            path.write_text("\n".join(["." * 20] * 20), encoding="utf-16")
+            code, _, err = run_cli("--grid-file", str(path), "--episodes", "0")
+            self.assertEqual(code, 2)
+            self.assertIn("UTF-8", err.splitlines()[-1])
 
 
 if __name__ == "__main__":

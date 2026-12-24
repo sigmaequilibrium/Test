@@ -27,6 +27,15 @@ class QLearningPathfinder:
         min_epsilon: float = 0.05,
         seed: int | None = None,
     ) -> None:
+        for name, value in (
+            ("alpha", alpha),
+            ("gamma", gamma),
+            ("epsilon", epsilon),
+            ("epsilon_decay", epsilon_decay),
+            ("min_epsilon", min_epsilon),
+        ):
+            if not 0 <= value <= 1:
+                raise ValueError(f"{name} must be between 0 and 1")
         self.env = env
         self.alpha = alpha
         self.gamma = gamma
@@ -47,6 +56,10 @@ class QLearningPathfinder:
         return self.rng.choice(best)
 
     def train(self, episodes: int = 2000, max_steps_per_episode: int = 400) -> TrainingStats:
+        if episodes < 0:
+            raise ValueError("episodes must be 0 or more")
+        if max_steps_per_episode < 1:
+            raise ValueError("max steps per episode must be 1 or more")
         solved_episodes = 0
         best_steps: int | None = None
 

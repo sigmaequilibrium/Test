@@ -30,10 +30,12 @@ The map shows the start (`S`), the goal (`G`), the walls (`#`) and the learned p
 
 - `--start X Y` start coordinate (default: `0 0`)
 - `--goal X Y` goal coordinate (default: `19 19`)
-- `--wall-density FLOAT` random obstacle density for generated maps
+- `--wall-density FLOAT` random obstacle density for generated maps, from 0 to just under 0.6
 - `--grid-file PATH` load an exact 20x20 grid using:
   - `.` for empty cell
   - `#` for wall
+
+Coordinates run from 0 to 19. The start and the goal must be different cells.
 
 ### Learning hyperparameters
 
@@ -45,6 +47,8 @@ The map shows the start (`S`), the goal (`G`), the walls (`#`) and the learned p
 - `--epsilon-decay FLOAT` per-episode epsilon decay
 - `--min-epsilon FLOAT` lower bound for epsilon
 - `--seed INT` deterministic random seed
+
+The rates `--alpha`, `--gamma`, `--epsilon`, `--epsilon-decay` and `--min-epsilon` go from 0 to 1. `--episodes` takes 0 or more, `--max-steps` 1 or more. Any other value stops the program with a message that says why.
 
 ## Example with a custom map
 
