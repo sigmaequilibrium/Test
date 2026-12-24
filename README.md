@@ -63,3 +63,5 @@ python run_sim.py --grid-file my_map.txt --start 0 0 --goal 19 19 --episodes 500
 ```bash
 python -m unittest
 ```
+
+The tests for `biocpu/` also need Node.js.

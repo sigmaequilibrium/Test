@@ -16,7 +16,14 @@ const skeleton = (body) => `<!doctype html><html><head><meta charset="utf-8">
 </head><body>${body}</body></html>`;
 
 const server = http.createServer((req, res) => {
-  const url = decodeURIComponent(req.url.split('?')[0]);
+  let url;
+  try {
+    url = decodeURIComponent(req.url.split('?')[0]);
+  } catch {
+    // a stray % in the address
+    res.writeHead(400);
+    return res.end('bad request');
+  }
   if (url === '/' || url === '/index.html') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(skeleton(fs.readFileSync(path.join(root, 'index.html'), 'utf8')));
