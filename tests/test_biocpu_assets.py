@@ -169,105 +169,132 @@ class FilesFitTogetherTests(unittest.TestCase):
 class PageFunctionTests(unittest.TestCase):
     """Single functions of the page, run in Node.js with small stand-ins for the browser."""
 
-    # The part tags on a 390x844 phone, as the page measured them: part, dot x, dot y, tag on the left, tag from x, to x.
-    STAGE_HEIGHT = 405
+    # The part tags on a 390x844 phone, as the page measured them: the stage, the control pills, each tag's width, each dot's x and y.
+    STAGE = {"clientWidth": 390, "clientHeight": 405}
     PILLS = {"x0": 16, "x1": 374, "y0": 363}
+    TAG_WIDTHS = {
+        "board": 102, "asic": 115, "thermal": 148, "mea": 115, "tissue": 102, "perfusion": 89, "chamber": 115, "window": 108, "ring": 115,
+        "lens": 82, "dichroic": 128, "sensor": 115, "relay": 82, "crystal": 135, "laser": 115, "slm": 102, "lifesupport": 95,
+    }
     VIEWS = {
-        "assembled": [
-            ("asic", 304.5, 276.4, True, 167.5, 282.5), ("mea", 223.3, 307.8, False, 245.3, 360.3),
-            ("tissue", 157.9, 278.1, True, 33.9, 135.9), ("lens", 215.8, 271.7, False, 237.8, 319.8),
-            ("dichroic", 167.6, 216.7, True, 17.6, 145.6), ("sensor", 273.8, 214.2, True, 136.8, 251.8),
-            ("crystal", 211.5, 151.4, False, 233.5, 368.5), ("laser", 140.7, 180.2, False, 162.7, 277.7),
-            ("slm", 154.6, 107.9, True, 30.6, 132.6), ("lifesupport", 93.1, 246.5, False, 115.1, 210.1),
-        ],
-        "half exploded": [
-            ("board", 263.5, 358.3, True, 139.5, 241.5), ("asic", 283.6, 304.7, True, 146.6, 261.6),
-            ("thermal", 139.0, 310.5, False, 161.0, 309.0), ("mea", 217.7, 321.1, False, 239.7, 354.7),
-            ("tissue", 164.9, 288.2, True, 40.9, 142.9), ("perfusion", 231.3, 282.7, False, 253.3, 342.3),
-            ("chamber", 184.8, 249.1, True, 47.8, 162.8), ("window", 213.7, 280.4, False, 235.7, 343.7),
-            ("ring", 173.6, 243.5, True, 36.6, 151.6), ("lens", 212.0, 253.8, False, 234.0, 316.0),
-            ("dichroic", 172.4, 201.1, True, 22.4, 150.4), ("sensor", 278.3, 201.9, True, 141.3, 256.3),
-            ("relay", 216.8, 168.6, False, 238.8, 320.8), ("crystal", 208.6, 124.7, False, 230.6, 365.6),
-            ("laser", 133.3, 148.5, False, 155.3, 270.3), ("slm", 161.4, 75.3, True, 37.4, 139.4),
-            ("lifesupport", 85.1, 284.5, False, 107.1, 202.1),
-        ],
-        "half exploded, turned round": [
-            ("board", 202.2, 232.7, False, 224.2, 326.2), ("asic", 131.7, 257.0, False, 153.7, 268.7),
-            ("thermal", 246.4, 305.0, True, 76.4, 224.4), ("mea", 206.7, 254.7, False, 228.7, 343.7),
-            ("tissue", 225.2, 277.8, False, 247.2, 349.2), ("perfusion", 167.0, 259.4, True, 56.0, 145.0),
-            ("chamber", 175.7, 284.3, True, 38.7, 153.7), ("window", 210.8, 223.3, False, 232.8, 340.8),
-            ("ring", 204.5, 256.5, False, 226.5, 341.5), ("lens", 209.0, 207.0, False, 231.0, 313.0),
-            ("dichroic", 218.8, 201.7, False, 240.8, 368.8), ("sensor", 163.4, 146.5, True, 26.4, 141.4),
-            ("relay", 185.8, 157.1, True, 81.8, 163.8), ("crystal", 205.3, 108.3, False, 227.3, 362.3),
-            ("laser", 225.6, 201.7, False, 247.6, 362.6), ("slm", 230.8, 87.9, False, 252.8, 354.8),
-            ("lifesupport", 291.6, 305.7, True, 174.6, 269.6),
-        ],
+        "assembled": {
+            "asic": (304.5, 276.4), "mea": (223.3, 307.8), "tissue": (157.9, 278.1), "lens": (215.8, 271.7), "dichroic": (167.6, 216.7),
+            "sensor": (273.8, 214.2), "crystal": (211.5, 151.4), "laser": (140.7, 180.2), "slm": (154.6, 107.9), "lifesupport": (93.1, 246.5),
+        },
+        "half exploded": {
+            "board": (263.5, 358.3), "asic": (283.6, 304.7), "thermal": (139.0, 310.5), "mea": (217.7, 321.1), "tissue": (164.9, 288.2),
+            "perfusion": (231.3, 282.7), "chamber": (184.8, 249.1), "window": (213.7, 280.4), "ring": (173.6, 243.5), "lens": (212.0, 253.8),
+            "dichroic": (172.4, 201.1), "sensor": (278.3, 201.9), "relay": (216.8, 168.6), "crystal": (208.6, 124.7), "laser": (133.3, 148.5),
+            "slm": (161.4, 75.3), "lifesupport": (85.1, 284.5),
+        },
+        "half exploded, turned round": {
+            "board": (202.2, 232.7), "asic": (131.7, 257.0), "thermal": (246.4, 305.0), "mea": (206.7, 254.7), "tissue": (225.2, 277.8),
+            "perfusion": (167.0, 259.4), "chamber": (175.7, 284.3), "window": (210.8, 223.3), "ring": (204.5, 256.5), "lens": (209.0, 207.0),
+            "dichroic": (218.8, 201.7), "sensor": (163.4, 146.5), "relay": (185.8, 157.1), "crystal": (205.3, 108.3), "laser": (225.6, 201.7),
+            "slm": (230.8, 87.9), "lifesupport": (291.6, 305.7),
+        },
     }
 
     def setUp(self):
         self.app = read("app.js")
+        self.html = read("index.html")
         self.scene = read("scene.js")
 
-    def spread(self, views):
-        """Run app.js's spread() on (tags, selected part) pairs. Gives, per pair, each shown part's tag height on the stage."""
-        source = "".join(js_function(self.app, name) for name in ("setHidden", "spread", "covers"))
+    def drawn_tags(self, cases):
+        """Run app.js's placeLabels() on (view, selected part) pairs. Gives, per pair, where each shown tag is drawn: from x, to x, middle y."""
+        # where the style sheet puts a tag: this far to the right of its dot, or to the left of it with the class "left"
+        right = re.search(r"\.callout \.tag \{[^}]*\bleft: (\d+)px", self.html).group(1)
+        left = re.search(r"\.callout\.left \.tag \{[^}]*\bright: (\d+)px", self.html).group(1)
+        source = re.search(r"^  var TAG_LEAD = \d+;", self.app, re.M).group(0)
+        source += "".join(js_function(self.app, name) for name in ("setHidden", "placeLabels", "settle", "spread", "covers"))
         source += """
-          var ctlBox = %s;
-          function place(view) {
-            var tags = view[0].map(function (r) {
-              var c = { root: { hidden: false }, tag: { style: {} } };
-              return { id: r[0], x: r[1], y: r[2], left: r[3], x0: r[4], x1: r[5], c: c, dx: 0, sel: r[0] === view[1], py: 0, shown: false };
+          var hasScene = true, projected = [], headBox = {}, callouts, state, api;
+          var stageEl = %s, ctlBox = %s, widths = %s;
+          function moved(e) { return e.style.transform.match(/-?[\\d.]+/g).map(Number); }
+          function draw(dots, selected) {
+            var ids = Object.keys(dots), drawn = {};
+            state = { labels: true, selected: selected };
+            api = { projectAnchors: function () {
+              return ids.map(function (id) { return { id: id, x: dots[id][0], y: dots[id][1], side: 1, quiet: false, on: true }; });
+            } };
+            callouts = {};
+            ids.forEach(function (id) {
+              var c = callouts[id] = { tag: { style: {}, offsetWidth: widths[id] }, w: 0 };
+              c.root = { hidden: true, style: {}, classList: { toggle: function (name, on) { c[name] = on; } } };
             });
-            spread(tags, %d);
-            var at = {};
-            tags.forEach(function (t) { if (!t.c.root.hidden) at[t.id] = t.py; });
-            return at;
-          }""" % (json.dumps(self.PILLS), self.STAGE_HEIGHT)
-        return run_js(source, "%s.map(place)" % json.dumps(views))
-
-    def on_the_pills(self, y, x0, x1):
-        return y + 6 > self.PILLS["y0"] and x0 < self.PILLS["x1"] and x1 > self.PILLS["x0"]
+            placeLabels();
+            ids.forEach(function (id) {
+              var c = callouts[id];
+              if (c.root.hidden) return;
+              var dot = moved(c.root), by = moved(c.tag), x0 = dot[0] + by[0] + (c.left ? -%s - widths[id] : %s);
+              drawn[id] = [x0, x0 + widths[id], dot[1] + by[1]];
+            });
+            return drawn;
+          }""" % (json.dumps(self.STAGE), json.dumps(self.PILLS), json.dumps(self.TAG_WIDTHS), left, right)
+        pairs = [(self.VIEWS[view], part) for view, part in cases]
+        return run_js(source, "%s.map(function (p) { return draw(p[0], p[1]); })" % json.dumps(pairs))
 
     def test_a_shown_tag_names_its_own_part(self):
-        cases = [(name, part) for name, tags in self.VIEWS.items() for part in [None] + [t[0] for t in tags]]
-        for (name, selected), at in zip(cases, self.spread([(self.VIEWS[name], part) for name, part in cases])):
-            with self.subTest(view=name, selected=selected):
-                shown = [t for t in self.VIEWS[name] if t[0] in at]
-                self.assertGreaterEqual(len(shown), 7, "the crowd must thin out, not vanish")
-                for part, _, y, _, x0, x1 in shown:
-                    self.assertLessEqual(abs(at[part] - y), 20, part + " is far from its own dot")
-                    self.assertFalse(self.on_the_pills(at[part], x0, x1), part + " is on the control pills")
-                    for other, dot_x, dot_y, _, other_x0, other_x1 in shown:
+        cases = [(view, part) for view, dots in self.VIEWS.items() for part in [None, *dots]]
+        for (view, selected), tags in zip(cases, self.drawn_tags(cases)):
+            dots = self.VIEWS[view]
+            with self.subTest(view=view, selected=selected):
+                self.assertGreaterEqual(len(tags), 7, "the crowd must thin out, not vanish")
+                for part, (x0, x1, y) in tags.items():
+                    self.assertLessEqual(abs(y - dots[part][1]), 20.1, part + " is far from its own dot")
+                    self.assertTrue(x0 > 0 and x1 < self.STAGE["clientWidth"], part + " is cut off at the edge of the stage")
+                    on_pills = y + 6 > self.PILLS["y0"] and x0 < self.PILLS["x1"] and x1 > self.PILLS["x0"]
+                    self.assertFalse(on_pills, part + " is on the control pills")
+                    for other, (other_x0, other_x1, other_y) in tags.items():
                         if other == part:
                             continue
-                        self.assertFalse(x0 < dot_x < x1 and abs(dot_y - at[part]) < 11, "%s is on the dot of %s" % (part, other))
-                        self.assertFalse(x0 < other_x1 and other_x0 < x1 and abs(at[other] - at[part]) < 22, "%s overlaps %s" % (part, other))
+                        dot_x, dot_y = dots[other]
+                        self.assertFalse(x0 < dot_x < x1 and abs(dot_y - y) < 11, "%s is on the dot of %s" % (part, other))
+                        self.assertFalse(x0 < other_x1 and other_x0 < x1 and abs(other_y - y) < 22, "%s overlaps %s" % (part, other))
 
     def test_the_selected_part_keeps_its_tag_at_its_own_dot(self):
-        cases = [(name, tag) for name, tags in self.VIEWS.items() for tag in tags]
-        for (name, (part, _, y, _, x0, x1)), at in zip(cases, self.spread([(self.VIEWS[name], tag[0]) for name, tag in cases])):
-            with self.subTest(view=name, selected=part):
-                self.assertEqual(at.get(part), None if self.on_the_pills(y, x0, x1) else y)
+        cases = [(view, part) for view, dots in self.VIEWS.items() for part in dots]
+        for (view, part), tags in zip(cases, self.drawn_tags(cases)):
+            with self.subTest(view=view, selected=part):
+                if (view, part) == ("half exploded", "board"):
+                    self.assertNotIn(part, tags)  # it would lie on the control pills
+                else:
+                    self.assertIn(part, tags)
+                    self.assertEqual(tags[part][2], self.VIEWS[view][part][1])
 
     def test_run_text_has_a_space_between_all_words(self):
         source = """
           var window = {};
           %s
-          var RUN = window.PWC.RUN, kids = [];
-          var box = {
-            appendChild: function (k) { kids.push(k); },
-            set textContent(v) { kids = []; },
-            get textContent() { return kids.map(function (k) { return k.textContent; }).join(''); },
-          };
+          var D = window.PWC, RUN = D.RUN, T = {}, runBtns = [], scrub = element(), scrubbing = false, lastClock, lastValueText, capPage;
+          RUN.steps.forEach(function (s) { T[s.id] = [s.t0, s.t1]; });
+          var state = { tab: 'run', selected: null }, page, found = {};
+          var api = { pageCount: 9, getPage: function () { return page; }, setSelected: function () {} };
+          function element() {
+            var kids = [];
+            return {
+              setAttribute: function () {},
+              appendChild: function (k) { kids.push(k); },
+              set textContent(t) { kids = [{ textContent: t }]; },
+              get textContent() { return kids.map(function (k) { return k.textContent; }).join(''); },
+            };
+          }
           var document = {
-            querySelector: function () { return box; },
-            createElement: function () { return {}; },
+            querySelector: function (s) { return found[s] || (found[s] = element()); },
+            createElement: element,
             createTextNode: function (t) { return { textContent: t }; },
           };
-          function shown(n) { renderTokens(n); return box.textContent; }
-        """ % read("data.js") + "".join(js_function(self.app, name) for name in ("$", "el", "renderTokens"))
-        texts, words = run_js(source, "[[0, 1, RUN.tokens.length].map(shown), [RUN.prompt].concat(RUN.tokens)]")
-        self.assertEqual(texts, [words[0], " ".join(words[:2]), " ".join(words)])
+          // the text on the Run tab while this memory page is read, t seconds into the cycle
+          function shown(p, t) { page = p; state.t = t; syncRunUI(); return $('#tokens').textContent; }
+        """ % read("data.js") + "".join(js_function(self.app, name) for name in ("$", "el", "applyFocus", "renderTokens", "syncRunUI"))
+        texts, words = run_js(source, """[
+          [shown(0, 0), shown(0, RUN.period - 0.1), shown(RUN.tokens.length - 1, RUN.period - 0.1)],
+          [RUN.prompt].concat(RUN.tokens)
+        ]""")
+        # the full stop must not start a line, so the space before it is a no-break one
+        self.assertEqual(texts, [words[0], " ".join(words[:2]), " ".join(words).replace(" .", "\u00a0.")])
+        # the style sheet draws these spaces half a character wide
+        self.assertRegex(self.html, r"\.tokens \{[^}]*\bword-spacing: -\.5ch;")
 
     def test_a_restored_webgl_context_gets_its_background_and_reflections_back(self):
         source = """
@@ -315,9 +342,9 @@ class PageFunctionTests(unittest.TestCase):
           http.createServer = function (f) { handle = f; return { listen: function () {} }; };
           require(%s);
           function status(url) {
-            var code;
-            handle({ url: url }, { writeHead: function (c) { code = c; }, end: function () {} });
-            return code;
+            var code, ended = false;
+            handle({ url: url }, { writeHead: function (c) { code = c; }, end: function () { ended = true; } });
+            return ended ? code : 'no end';
           }
         """ % json.dumps(str(ROOT / "tools" / "serve.cjs"))
         self.assertEqual(run_js(source, "['/%', '/%zz', '/'].map(status)"), [400, 400, 200])

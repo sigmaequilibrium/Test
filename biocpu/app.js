@@ -665,14 +665,16 @@
   RUN.steps.forEach(function (s, i) {
     T_INDEX[s.id] = i;
   });
-  // the prompt and the first n words, with real spaces between them: lines break there and copied text keeps them
+  // The prompt and the first n words, with real spaces between them: lines break there and copied text keeps them.
+  // The space before the full stop is a no-break one, so the full stop never lands on a line of its own.
   function renderTokens(n) {
     var box = $('#tokens');
     box.textContent = '';
     box.appendChild(el('span', 'prompt', RUN.prompt));
     for (var k = 0; k < n; k++) {
-      box.appendChild(document.createTextNode(' '));
-      box.appendChild(el('span', 'tok' + (k === n - 1 ? ' new' : ''), RUN.tokens[k % RUN.tokens.length]));
+      var word = RUN.tokens[k % RUN.tokens.length];
+      box.appendChild(document.createTextNode(word === '.' ? '\u00a0' : ' '));
+      box.appendChild(el('span', 'tok' + (k === n - 1 ? ' new' : ''), word));
     }
   }
   var lastClock = '';
