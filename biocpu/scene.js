@@ -81,7 +81,8 @@
     var rim = new THREE.DirectionalLight(0xffb9d6, 0.4);
     rim.position.set(-50, 30, -60);
     scene.add(rim);
-    if (THREE.RoomEnvironment && THREE.PMREMGenerator) {
+    function buildReflections() {
+      if (!THREE.RoomEnvironment || !THREE.PMREMGenerator) return;
       try {
         var pmrem = new THREE.PMREMGenerator(renderer);
         scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
@@ -90,6 +91,7 @@
         /* reflections are optional */
       }
     }
+    buildReflections();
 
     var root = new THREE.Group();
     root.name = 'PhotonicWetwareCore';
@@ -1420,6 +1422,9 @@
         r.position.y = y0;
         r.scale.y = y1 - y0;
       });
+      // the teacher model stands beside the page composer and rises with it, clear of the read-out imager;
+      // 42 where the composer goes up 45 leaves its caption more room under the title
+      teacher.position.y = 33 + 42 * e;
     }
     applyExplode();
 
@@ -1571,6 +1576,11 @@
     }
     readStage();
     resize();
+    // three.js r147 brings a lost WebGL context back without the clear colour and the reflection map
+    dom.addEventListener('webglcontextrestored', function () {
+      readStage();
+      buildReflections();
+    });
     var ro = null;
     if (window.ResizeObserver) {
       ro = new ResizeObserver(function () {

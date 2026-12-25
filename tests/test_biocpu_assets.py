@@ -2,12 +2,15 @@
 
 These run without a browser. They check that the page's files are wired
 together, that CDN libraries are pinned, and that the exported glTF is a
-well-formed binary with one node per part.
+well-formed binary with one node per part. PageFunctionTests also takes single
+functions out of the page's scripts and runs them, which needs Node.js.
 """
 
 import json
 import re
+import shutil
 import struct
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -21,6 +24,26 @@ PARTS = [
 
 def read(name):
     return (ROOT / name).read_text(encoding="utf-8")
+
+
+def js_function(source, name):
+    """The text of one function in app.js or scene.js: up to the closing brace at its own indent."""
+    found = re.search(r"^( *)function %s\(.*?^\1\}\n" % re.escape(name), source, re.S | re.M)
+    if found is None:
+        raise AssertionError("the page's script has no function %s()" % name)
+    return found.group(0)
+
+
+def run_js(source, expression):
+    """Run JavaScript in Node.js and return the value of the expression. Without Node.js the test fails, it is not skipped."""
+    node = shutil.which("node")
+    if node is None:
+        raise AssertionError("this test runs the page's own functions and needs Node.js (`node`) on the PATH")
+    script = "%s\nprocess.stdout.write(JSON.stringify(%s));" % (source, expression)
+    done = subprocess.run([node, "-"], input=script, capture_output=True, encoding="utf-8", timeout=60)
+    if done.returncode:
+        raise AssertionError("Node.js stopped with an error:\n" + done.stderr)
+    return json.loads(done.stdout)
 
 
 class PageWiringTests(unittest.TestCase):
@@ -128,6 +151,11 @@ class FilesFitTogetherTests(unittest.TestCase):
         self.assertEqual(len(durations), 7)
         self.assertIn("%d to %d s" % (min(durations), max(durations)), self.data)
 
+    def test_the_repository_readme_leads_here(self):
+        readme = (ROOT.parent / "README.md").read_text(encoding="utf-8")
+        self.assertIn("(biocpu/README.md)", readme)
+        self.assertIn("node biocpu/tools/serve.cjs", readme)
+
     def test_readme_and_data_share_the_headline_numbers(self):
         for phrase in (
             "20 to 100 times", "14 to 100", "2 to 10", "about 50 W", "about 65 W", "8 to 59", "about 400 cells",
@@ -136,6 +164,190 @@ class FilesFitTogetherTests(unittest.TestCase):
         ):
             self.assertIn(phrase, self.readme, "README: " + phrase)
             self.assertIn(phrase, " ".join(self.data.split()), "data.js: " + phrase)
+
+
+class PageFunctionTests(unittest.TestCase):
+    """Single functions of the page, run in Node.js with small stand-ins for the browser."""
+
+    # The part tags on a 390x844 phone, as the page measured them: the stage, the control pills, each tag's width, each dot's x and y.
+    STAGE = {"clientWidth": 390, "clientHeight": 405}
+    PILLS = {"x0": 16, "x1": 374, "y0": 363}
+    TAG_WIDTHS = {
+        "board": 102, "asic": 115, "thermal": 148, "mea": 115, "tissue": 102, "perfusion": 89, "chamber": 115, "window": 108, "ring": 115,
+        "lens": 82, "dichroic": 128, "sensor": 115, "relay": 82, "crystal": 135, "laser": 115, "slm": 102, "lifesupport": 95,
+    }
+    VIEWS = {
+        "assembled": {
+            "asic": (304.5, 276.4), "mea": (223.3, 307.8), "tissue": (157.9, 278.1), "lens": (215.8, 271.7), "dichroic": (167.6, 216.7),
+            "sensor": (273.8, 214.2), "crystal": (211.5, 151.4), "laser": (140.7, 180.2), "slm": (154.6, 107.9), "lifesupport": (93.1, 246.5),
+        },
+        "half exploded": {
+            "board": (263.5, 358.3), "asic": (283.6, 304.7), "thermal": (139.0, 310.5), "mea": (217.7, 321.1), "tissue": (164.9, 288.2),
+            "perfusion": (231.3, 282.7), "chamber": (184.8, 249.1), "window": (213.7, 280.4), "ring": (173.6, 243.5), "lens": (212.0, 253.8),
+            "dichroic": (172.4, 201.1), "sensor": (278.3, 201.9), "relay": (216.8, 168.6), "crystal": (208.6, 124.7), "laser": (133.3, 148.5),
+            "slm": (161.4, 75.3), "lifesupport": (85.1, 284.5),
+        },
+        "half exploded, turned round": {
+            "board": (202.2, 232.7), "asic": (131.7, 257.0), "thermal": (246.4, 305.0), "mea": (206.7, 254.7), "tissue": (225.2, 277.8),
+            "perfusion": (167.0, 259.4), "chamber": (175.7, 284.3), "window": (210.8, 223.3), "ring": (204.5, 256.5), "lens": (209.0, 207.0),
+            "dichroic": (218.8, 201.7), "sensor": (163.4, 146.5), "relay": (185.8, 157.1), "crystal": (205.3, 108.3), "laser": (225.6, 201.7),
+            "slm": (230.8, 87.9), "lifesupport": (291.6, 305.7),
+        },
+    }
+
+    def setUp(self):
+        self.app = read("app.js")
+        self.html = read("index.html")
+        self.scene = read("scene.js")
+
+    def drawn_tags(self, cases):
+        """Run app.js's placeLabels() on (view, selected part) pairs. Gives, per pair, where each shown tag is drawn: from x, to x, middle y."""
+        # where the style sheet puts a tag: this far to the right of its dot, or to the left of it with the class "left"
+        right = re.search(r"\.callout \.tag \{[^}]*\bleft: (\d+)px", self.html).group(1)
+        left = re.search(r"\.callout\.left \.tag \{[^}]*\bright: (\d+)px", self.html).group(1)
+        source = re.search(r"^  var TAG_LEAD = \d+;", self.app, re.M).group(0)
+        source += "".join(js_function(self.app, name) for name in ("setHidden", "placeLabels", "settle", "spread", "covers"))
+        source += """
+          var hasScene = true, projected = [], headBox = {}, callouts, state, api;
+          var stageEl = %s, ctlBox = %s, widths = %s;
+          function moved(e) { return e.style.transform.match(/-?[\\d.]+/g).map(Number); }
+          function draw(dots, selected) {
+            var ids = Object.keys(dots), drawn = {};
+            state = { labels: true, selected: selected };
+            api = { projectAnchors: function () {
+              return ids.map(function (id) { return { id: id, x: dots[id][0], y: dots[id][1], side: 1, quiet: false, on: true }; });
+            } };
+            callouts = {};
+            ids.forEach(function (id) {
+              var c = callouts[id] = { tag: { style: {}, offsetWidth: widths[id] }, w: 0 };
+              c.root = { hidden: true, style: {}, classList: { toggle: function (name, on) { c[name] = on; } } };
+            });
+            placeLabels();
+            ids.forEach(function (id) {
+              var c = callouts[id];
+              if (c.root.hidden) return;
+              var dot = moved(c.root), by = moved(c.tag), x0 = dot[0] + by[0] + (c.left ? -%s - widths[id] : %s);
+              drawn[id] = [x0, x0 + widths[id], dot[1] + by[1]];
+            });
+            return drawn;
+          }""" % (json.dumps(self.STAGE), json.dumps(self.PILLS), json.dumps(self.TAG_WIDTHS), left, right)
+        pairs = [(self.VIEWS[view], part) for view, part in cases]
+        return run_js(source, "%s.map(function (p) { return draw(p[0], p[1]); })" % json.dumps(pairs))
+
+    def test_a_shown_tag_names_its_own_part(self):
+        cases = [(view, part) for view, dots in self.VIEWS.items() for part in [None, *dots]]
+        for (view, selected), tags in zip(cases, self.drawn_tags(cases)):
+            dots = self.VIEWS[view]
+            with self.subTest(view=view, selected=selected):
+                self.assertGreaterEqual(len(tags), 7, "the crowd must thin out, not vanish")
+                for part, (x0, x1, y) in tags.items():
+                    self.assertLessEqual(abs(y - dots[part][1]), 20.1, part + " is far from its own dot")
+                    self.assertTrue(x0 > 0 and x1 < self.STAGE["clientWidth"], part + " is cut off at the edge of the stage")
+                    on_pills = y + 6 > self.PILLS["y0"] and x0 < self.PILLS["x1"] and x1 > self.PILLS["x0"]
+                    self.assertFalse(on_pills, part + " is on the control pills")
+                    for other, (other_x0, other_x1, other_y) in tags.items():
+                        if other == part:
+                            continue
+                        dot_x, dot_y = dots[other]
+                        self.assertFalse(x0 < dot_x < x1 and abs(dot_y - y) < 11, "%s is on the dot of %s" % (part, other))
+                        self.assertFalse(x0 < other_x1 and other_x0 < x1 and abs(other_y - y) < 22, "%s overlaps %s" % (part, other))
+
+    def test_the_selected_part_keeps_its_tag_at_its_own_dot(self):
+        cases = [(view, part) for view, dots in self.VIEWS.items() for part in dots]
+        for (view, part), tags in zip(cases, self.drawn_tags(cases)):
+            with self.subTest(view=view, selected=part):
+                if (view, part) == ("half exploded", "board"):
+                    self.assertNotIn(part, tags)  # it would lie on the control pills
+                else:
+                    self.assertIn(part, tags)
+                    self.assertEqual(tags[part][2], self.VIEWS[view][part][1])
+
+    def test_run_text_has_a_space_between_all_words(self):
+        source = """
+          var window = {};
+          %s
+          var D = window.PWC, RUN = D.RUN, T = {}, runBtns = [], scrub = element(), scrubbing = false, lastClock, lastValueText, capPage;
+          RUN.steps.forEach(function (s) { T[s.id] = [s.t0, s.t1]; });
+          var state = { tab: 'run', selected: null }, page, found = {};
+          var api = { pageCount: 9, getPage: function () { return page; }, setSelected: function () {} };
+          function element() {
+            var kids = [];
+            return {
+              setAttribute: function () {},
+              appendChild: function (k) { kids.push(k); },
+              set textContent(t) { kids = [{ textContent: t }]; },
+              get textContent() { return kids.map(function (k) { return k.textContent; }).join(''); },
+            };
+          }
+          var document = {
+            querySelector: function (s) { return found[s] || (found[s] = element()); },
+            createElement: element,
+            createTextNode: function (t) { return { textContent: t }; },
+          };
+          // the text on the Run tab while this memory page is read, t seconds into the cycle
+          function shown(p, t) { page = p; state.t = t; syncRunUI(); return $('#tokens').textContent; }
+        """ % read("data.js") + "".join(js_function(self.app, name) for name in ("$", "el", "applyFocus", "renderTokens", "syncRunUI"))
+        texts, words = run_js(source, """[
+          [shown(0, 0), shown(0, RUN.period - 0.1), shown(RUN.tokens.length - 1, RUN.period - 0.1)],
+          [RUN.prompt].concat(RUN.tokens)
+        ]""")
+        # the full stop must not start a line, so the space before it is a no-break one
+        self.assertEqual(texts, [words[0], " ".join(words[:2]), " ".join(words).replace(" .", "\u00a0.")])
+        # the style sheet draws these spaces half a character wide
+        self.assertRegex(self.html, r"\.tokens \{[^}]*\bword-spacing: -\.5ch;")
+
+    def test_a_restored_webgl_context_gets_its_background_and_reflections_back(self):
+        source = """
+          var on = {}, clear = null, container = {};
+          var dom = { addEventListener: function (name, f) { on[name] = f; } };
+          var renderer = { setClearColor: function (c) { clear = c.rgb; } };
+          var scene = { environment: 'lost with the context' };
+          function getComputedStyle() { return { backgroundColor: 'rgb(255, 0, 51)' }; }
+          var THREE = {
+            Color: function () { this.setRGB = function (r, g, b) { this.rgb = [r, g, b]; }; },
+            RoomEnvironment: function () {},
+            PMREMGenerator: function () {
+              this.fromScene = function () { return { texture: 'built again' }; };
+              this.dispose = function () {};
+            },
+          };
+        """ + js_function(self.scene, "readStage") + js_function(self.scene, "buildReflections")
+        source += re.search(r"^    dom\.addEventListener\('webglcontextrestored'.*?^    \}\);\n", self.scene, re.S | re.M).group(0)
+        source += "on.webglcontextrestored();"
+        self.assertEqual(run_js(source, "[clear, scene.environment]"), [[1, 0, 0.2], "built again"])
+
+    def test_the_teacher_model_stays_above_the_read_out_imager(self):
+        rest = float(re.search(r"teacher\.position\.set\(20, (\d+), -2\)", self.scene).group(1))
+        imager = json.loads(re.search(r"part\('sensor', (\[.*?\])\)", self.scene).group(1))
+        source = """
+          function vec(x, y, z) {
+            return {
+              x: x, y: y, z: z,
+              copy: function (v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; },
+              addScaledVector: function (v, s) { this.x += v.x * s; this.y += v.y * s; this.z += v.z * s; return this; },
+            };
+          }
+          var explode = 0, rods = [], teacher = { position: vec(20, %f, -2) };
+          var parts = { sensor: { position: vec(0, 0, 0), userData: { home: vec(0, 0, 0), ex: vec(%f, %f, %f) } } };
+          function gap(t) { explode = t; applyExplode(); return teacher.position.y - parts.sensor.position.y; }
+        """ % (rest, *imager) + js_function(self.scene, "applyExplode")
+        gaps = run_js(source, "[0, 0.25, 0.5, 0.75, 1].map(gap)")
+        self.assertEqual(gaps[0], rest)
+        # the imager rises too; the teacher model must not end up behind it
+        self.assertEqual(min(gaps), rest)
+
+    def test_the_preview_server_answers_a_malformed_address(self):
+        source = """
+          var handle, http = require('http');
+          http.createServer = function (f) { handle = f; return { listen: function () {} }; };
+          require(%s);
+          function status(url) {
+            var code, ended = false;
+            handle({ url: url }, { writeHead: function (c) { code = c; }, end: function () { ended = true; } });
+            return ended ? code : 'no end';
+          }
+        """ % json.dumps(str(ROOT / "tools" / "serve.cjs"))
+        self.assertEqual(run_js(source, "['/%', '/%zz', '/'].map(status)"), [400, 400, 200])
 
 
 class GlbTests(unittest.TestCase):

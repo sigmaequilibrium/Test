@@ -24,6 +24,8 @@ class GridWorld:
             raise ValueError("GridWorld is fixed to 20x20")
         if not self._in_bounds(self.start) or not self._in_bounds(self.goal):
             raise ValueError("start and goal must be within the 20x20 grid")
+        if self.start == self.goal:
+            raise ValueError("start and goal must be different cells")
         self.walls = set(self.walls or set())
         self.walls.discard(self.start)
         self.walls.discard(self.goal)
@@ -48,7 +50,7 @@ class GridWorld:
         goal: Position = (19, 19),
         seed: int | None = None,
     ) -> "GridWorld":
-        if wall_density < 0 or wall_density >= 0.6:
+        if not 0 <= wall_density < 0.6:
             raise ValueError("wall_density must be in range [0.0, 0.6)")
         rng = random.Random(seed)
         walls = {

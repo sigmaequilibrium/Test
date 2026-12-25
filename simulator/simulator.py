@@ -19,7 +19,13 @@ class PathfindingResult:
 
 
 def load_grid_file(path: str) -> List[str]:
-    rows = [line.strip() for line in Path(path).read_text().splitlines() if line.strip()]
+    if not path:
+        raise ValueError("Grid file name is empty")
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")  # -sig skips the byte order mark some editors add
+    except UnicodeDecodeError:
+        raise ValueError("Grid file must be plain text saved as UTF-8") from None
+    rows = [line.strip() for line in text.splitlines() if line.strip()]
     if len(rows) != 20 or any(len(row) != 20 for row in rows):
         raise ValueError("Grid file must contain exactly 20 rows with 20 characters each")
     allowed = {".", "#"}
@@ -45,7 +51,7 @@ def run_simulation(
 ) -> PathfindingResult:
     env = (
         GridWorld.from_rows(load_grid_file(grid_file), start=start, goal=goal)
-        if grid_file
+        if grid_file is not None
         else GridWorld.random(wall_density=wall_density, start=start, goal=goal, seed=seed)
     )
 
@@ -90,20 +96,23 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    result = run_simulation(
-        episodes=args.episodes,
-        max_steps=args.max_steps,
-        wall_density=args.wall_density,
-        seed=args.seed,
-        start=tuple(args.start),
-        goal=tuple(args.goal),
-        alpha=args.alpha,
-        gamma=args.gamma,
-        epsilon=args.epsilon,
-        epsilon_decay=args.epsilon_decay,
-        min_epsilon=args.min_epsilon,
-        grid_file=args.grid_file,
-    )
+    try:
+        result = run_simulation(
+            episodes=args.episodes,
+            max_steps=args.max_steps,
+            wall_density=args.wall_density,
+            seed=args.seed,
+            start=tuple(args.start),
+            goal=tuple(args.goal),
+            alpha=args.alpha,
+            gamma=args.gamma,
+            epsilon=args.epsilon,
+            epsilon_decay=args.epsilon_decay,
+            min_epsilon=args.min_epsilon,
+            grid_file=args.grid_file,
+        )
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
 
     print(result.rendered_grid)
     print()

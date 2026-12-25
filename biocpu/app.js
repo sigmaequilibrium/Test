@@ -390,12 +390,13 @@
         else if (!left && roomR < 0 && roomL >= 0) left = true;
         dx = left ? Math.max(0, -roomL) : Math.min(0, roomR);
       }
+      var sel = state.selected === a.id;
       c.root.style.transform = 'translate(' + a.x.toFixed(1) + 'px,' + a.y.toFixed(1) + 'px)';
       c.root.classList.toggle('left', left);
-      c.root.classList.toggle('sel', state.selected === a.id);
+      c.root.classList.toggle('sel', sel);
       if (!a.quiet) {
         var x0 = (left ? a.x - TAG_LEAD - c.w : a.x + TAG_LEAD) + dx;
-        tags.push({ y: a.y, c: c, dx: dx, left: left, x0: x0, x1: x0 + c.w, py: 0 });
+        tags.push({ x: a.x, y: a.y, c: c, dx: dx, left: left, x0: x0, x1: x0 + c.w, sel: sel, py: 0, shown: false });
       }
     }
     settle(caps);
@@ -443,34 +444,43 @@
   // Tags keep 25px apart down each side. One that was flipped or shifted at a stage edge can also
   // land on a tag from the other side; it then drops below that one too. A tag whose text would
   // end up on the control pills, or that would be cut by the bottom of the stage, is left out.
+  // So is one that would seem to name the wrong part: too far below its own dot, or on another
+  // tag's dot. The selected part goes first, so its tag stays and its neighbours give way.
   function spread(items, stageH) {
+    var maxDrop = 20; // px a tag may slide down from its own dot
     items.sort(function (p, q) {
-      return p.y - q.y;
+      return q.sel - p.sel || p.y - q.y;
     });
-    var prevL = -1e9;
-    var prevR = -1e9;
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
-      var y = Math.max(it.y, (it.left ? prevL : prevR) + 25);
+      var y = it.y;
       // each pass can only move the tag further down; the pass limit is a backstop
       for (var pass = 0, moved = true; moved && pass < items.length; pass++) {
         moved = false;
         for (var j = 0; j < i; j++) {
           var p = items[j];
+          if (!p.shown) continue;
           var below = p.py + 25;
-          if (p.left !== it.left && it.x0 < p.x1 + 4 && p.x0 < it.x1 + 4 && y > p.py - 25 && below - y > 0.01) {
+          var meets = p.left === it.left || (it.x0 < p.x1 + 4 && p.x0 < it.x1 + 4);
+          if (meets && y > p.py - 25 && below - y > 0.01) {
             y = below;
             moved = true;
           }
         }
       }
       it.py = y;
-      if (it.left) prevL = y;
-      else prevR = y;
-      it.c.tag.style.transform = 'translate(' + it.dx.toFixed(1) + 'px,' + (y - it.y).toFixed(1) + 'px)';
       // the tag box is 22px tall around y and its text ends about 6px under y
-      setHidden(it.c, y + 11 > stageH || (y + 6 > ctlBox.y0 && it.x0 < ctlBox.x1 && ctlBox.x0 < it.x1));
+      it.shown = y - it.y <= maxDrop && y + 11 <= stageH && !(y + 6 > ctlBox.y0 && it.x0 < ctlBox.x1 && ctlBox.x0 < it.x1);
+      for (var k = 0; it.shown && k < i; k++) {
+        if (items[k].shown && (covers(it, items[k]) || covers(items[k], it))) it.shown = false;
+      }
+      it.c.tag.style.transform = 'translate(' + it.dx.toFixed(1) + 'px,' + (y - it.y).toFixed(1) + 'px)';
+      setHidden(it.c, !it.shown);
     }
+  }
+  // does this tag's box, as placed, lie on the other part's dot
+  function covers(tag, other) {
+    return other.x > tag.x0 - 4 && other.x < tag.x1 + 4 && Math.abs(other.y - tag.py) < 14;
   }
   var tipEl = $('#tip');
   function onHover(id, x, y) {
@@ -655,6 +665,18 @@
   RUN.steps.forEach(function (s, i) {
     T_INDEX[s.id] = i;
   });
+  // The prompt and the first n words, with real spaces between them: lines break there and copied text keeps them.
+  // The space before the full stop is a no-break one, so the full stop never lands on a line of its own.
+  function renderTokens(n) {
+    var box = $('#tokens');
+    box.textContent = '';
+    box.appendChild(el('span', 'prompt', RUN.prompt));
+    for (var k = 0; k < n; k++) {
+      var word = RUN.tokens[k % RUN.tokens.length];
+      box.appendChild(document.createTextNode(word === '.' ? '\u00a0' : ' '));
+      box.appendChild(el('span', 'tok' + (k === n - 1 ? ' new' : ''), word));
+    }
+  }
   var lastClock = '';
   var lastValueText = '';
   var capPage = -1;
@@ -686,10 +708,7 @@
     var n = page + (state.t >= T.decode[0] + 0.5 ? 1 : 0);
     if (n !== state.tokensShown) {
       state.tokensShown = n;
-      var box = $('#tokens');
-      box.textContent = '';
-      box.appendChild(el('span', 'prompt', RUN.prompt));
-      for (var k = 0; k < n; k++) box.appendChild(el('span', 'tok' + (k === n - 1 ? ' new' : ''), RUN.tokens[k % RUN.tokens.length]));
+      renderTokens(n);
     }
     // when the cycle wraps the page number goes up but the token count above does not, so the caption has its own cache
     if (page !== capPage) {

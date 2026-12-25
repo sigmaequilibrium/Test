@@ -56,7 +56,8 @@ a { color: var(--accent); text-underline-offset: 2px; }
 
 /* ---------- stage ---------- */
 /* Layers, bottom to top: canvas, vignette, scrim then masthead and legend (1), labels (2), controls (3), tooltip (4).
-   A part label that lands on the masthead or legend text covers it and stays readable; app.js leaves out one that would land on the controls. */
+   A part label that lands on the masthead or legend text covers it and stays readable; app.js leaves out one that would land on the controls
+   or seem to name another part. */
 .stage { position: relative; isolation: isolate; min-width: 0; min-height: 0; overflow: hidden; background: var(--stage); color: var(--stage-ink); }
 .stage canvas.gl, .stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .stage > canvas:active { cursor: grabbing; }
@@ -171,9 +172,9 @@ button.ctl[aria-pressed="true"] { background: var(--stage-ink); color: var(--sta
 .hud { display: flex; flex-direction: column; gap: 6px; }
 .hud canvas { width: 100%; aspect-ratio: 1; max-width: 100%; border-radius: 4px; background: var(--stage); display: block; }
 .hud figcaption { font-size: 11.5px; color: var(--ink-2); line-height: 1.35; }
-.tokens { font: 400 13px/1.7 var(--f-mono); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; min-height: 3.6em; overflow-wrap: anywhere; }
-.tokens .prompt { color: var(--ink-3); }
-.tokens .tok { border-bottom: 2px solid var(--accent); margin-left: .5ch; }
+.tokens { font: 400 13px/1.7 var(--f-mono); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; min-height: 3.6em; overflow-wrap: anywhere; word-spacing: -.5ch; }
+.tokens .prompt { color: var(--ink-3); word-spacing: normal; }
+.tokens .tok { border-bottom: 2px solid var(--accent); }
 .tokens .tok.new { background: var(--accent-soft); }
 .steps { display: flex; flex-direction: column; counter-reset: step; }
 .step { counter-increment: step; width: 100%; text-align: left; border: 0; background: none; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 4px 10px;
